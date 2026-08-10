@@ -75,15 +75,21 @@ function manchete(R){
                  : "";
     return "Chovendo agora"+quanto+".";
   }
-  const pico=APP.FC&&APP.FC.peakDay;
+  /* Mesmo evento que o card "Proxima chuva" le (APP.FC.event): antes a
+     manchete usava o pico por DIA-CALENDARIO (podia cair no dia seguinte ao
+     do inicio do evento, quando a chuva atravessava a meia-noite) e o card
+     usava o INICIO do evento — a pagina dizia "quinta" na manchete e
+     "quarta" no card para a mesma chuva. Ler do mesmo objeto elimina a
+     divergencia por construcao. */
+  const ev=APP.FC&&APP.FC.event;
   const vento=APP.FC&&APP.FC.windDay;
   /* So entra na frase quando passa do limiar (mesmo do grafico horario) —
      abaixo disso o vento nao muda em nada a leitura do dia. */
   const fraseVento = (vento&&vento.windMax>=VENTO_LIMIAR)
     ? " Rajada forte prevista: ~"+fmt(vento.windMax,0)+" km/h em "+diaCurto(vento.date)+"."
     : "";
-  if(pico&&pico.mm>=15)
-    return "Sem chuva agora. Previsão aponta ~"+fmt(pico.mm,0)+" mm em "+diaCurto(pico.date)+" (prob. "+fmt(pico.prob,0)+"%)."+fraseVento;
+  if(ev&&ev.mm>=15)
+    return "Sem chuva agora. Previsão aponta ~"+fmt(ev.mm,0)+" mm a partir de "+diaCurto(ev.start)+", "+horaCurta(ev.start)+" (prob. "+fmt(ev.prob,0)+"%)."+fraseVento;
   return "Sem chuva agora. Sem chuva relevante prevista."+fraseVento;
 }
 /* A linha de apoio ficou com UMA informacao: onde choveu mais forte. Todo o

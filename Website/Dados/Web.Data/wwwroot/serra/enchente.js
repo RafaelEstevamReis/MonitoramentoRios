@@ -27,7 +27,10 @@ export function computeRisk(){
      ja estao dentro de indiceAgora()/indiceFuturo(), em enchente.js. */
   const cur = F.ok ? F.indiceAgora : 1;
   const fut = F.ok ? F.indiceFuturo : 1;
-  const futWhen = (APP.FC&&APP.FC.peakDay) ? APP.FC.peakDay.date : "";
+  /* Mesmo evento que a manchete e o card "Proxima chuva" leem (APP.FC.event)
+     — peakDay (pico por dia-calendario) podia apontar um dia diferente do
+     inicio do evento quando a chuva atravessava a meia-noite. */
+  const futWhen = (APP.FC&&APP.FC.event) ? APP.FC.event.start : "";
   const level=Math.max(cur,fut);
   const drivenBy = fut>cur?"previsto":(cur>1?"agora":"previsto");
   APP.RISK={ level, cur, fut, drivenBy, raining, maxFrac, maxTrend, worst, nowcast, futWhen, obs12, obsNow, flood:F };

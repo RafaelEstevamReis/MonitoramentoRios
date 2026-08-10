@@ -284,8 +284,10 @@ function primeiraLinhaValida(horas, agora){
 }
 /* Proxima chuva significativa: cada candidato comeca na primeira hora molhada e
    segue somando ate dar EVENTO_PAUSA_H horas secas seguidas; candidato que nao
-   alcanca EVENTO_MIN e descartado e a busca continua na hora seguinte a ele. */
-function proximoEvento(horas, mm, inicio){
+   alcanca EVENTO_MIN e descartado e a busca continua na hora seguinte a ele.
+   prob e o maior precipitacaoProb dentro da janela do evento — mesma fonte
+   que o manchete usa, pra manchete e card nunca apontarem dia diferente. */
+function proximoEvento(horas, mm, rows, inicio){
   let i=inicio;
   while(i<horas.length){
     while(i<horas.length && (mm[i]||0)<PREVISAO_MIN) i++;
@@ -296,7 +298,11 @@ function proximoEvento(horas, mm, inicio){
       if(p>=PREVISAO_MIN){ total+=p; fim=j; seco=0; }
       else { seco++; if(seco>=EVENTO_PAUSA_H) break; }
     }
-    if(total>=EVENTO_MIN) return {start:horas[i], end:horas[fim], mm:total};
+    if(total>=EVENTO_MIN){
+      let prob=0;
+      for(let k=i;k<=fim;k++) prob=Math.max(prob, rows[k].precipitacaoProb||0);
+      return {start:horas[i], end:horas[fim], mm:total, prob};
+    }
     i=fim+1;
   }
   return null;
@@ -322,14 +328,9 @@ function agregaPorDia(horas, mm, rows, inicio){
   }
   return Array.from(porDia,([date,v])=>({date, mm:v.mm, prob:v.prob, windMax:v.windMax})).slice(0,7);
 }
-function diaDePico(dias){
-  let pico=null;
-  dias.slice(0,6).forEach(d=>{ if(!pico||d.mm>pico.mm) pico=d; });
-  return pico;
-}
-/* Mesmo horizonte do pico de chuva (6 dias): dia com o vento mais forte
-   previsto. Quem decide se isso vira frase e o chamador (compara com
-   VENTO_LIMIAR) — aqui e so o dado. */
+/* Horizonte de 6 dias, igual ao resto do painel de previsao: dia com o
+   vento mais forte previsto. Quem decide se isso vira frase e o chamador
+   (compara com VENTO_LIMIAR) — aqui e so o dado. */
 function diaDeVento(dias){
   let d=null;
   dias.slice(0,6).forEach(x=>{ if(!d||x.windMax>d.windMax) d=x; });
@@ -357,7 +358,7 @@ export async function loadForecast(){
        cai colada no eixo, ja que a serie comeca na hora corrente. */
     const cauda=Math.max(0,inicio-3);
     APP.FC={
-      event: proximoEvento(horas, mm, inicio),
+      event: proximoEvento(horas, mm, rows, inicio),
       /* 12 h e a janela FIXA dos cards: medida e prevista na mesma duracao, para
          dar numero comparavel de um dia para o outro. next24 e next72 ficam para
          o motor de risco, que e calibrado em outras duracoes. */
@@ -365,7 +366,6 @@ export async function loadForecast(){
       next24: sum(mm.slice(inicio, inicio+24)),
       next72: sum(mm.slice(inicio, inicio+72)),
       days: dias,
-      peakDay: diaDePico(dias),
       windDay: diaDeVento(dias),
       nowMm: chuvaAgora(horas, mm, inicio, agora),
       hourly: { t:horas.slice(cauda, inicio+48), p:mm.slice(cauda, inicio+48), v:vento.slice(cauda, inicio+48) }
