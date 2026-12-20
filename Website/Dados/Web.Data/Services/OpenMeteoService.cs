@@ -5,11 +5,14 @@ using Simple.API.ClientBuilderAttributes;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using System.Net.Http;
 using System.Threading.Tasks;
 
 public class OpenMeteoService
 {
     private readonly IOpenMeteoApi api;
+    private readonly HttpClient httpClient = new HttpClient();
     public OpenMeteoService()
     {
         api = ClientBuilder.Create<IOpenMeteoApi>("https://api.open-meteo.com/");
@@ -34,6 +37,37 @@ public class OpenMeteoService
         r.EnsureSuccessStatusCode();
 
         return r.Data;
+    }
+
+    public async Task<Dictionary<DateTime, decimal>> ObterPrevisaoChuvaCombinada()
+    {
+        var tabela = ChuvaCombinada.Tabela.Value;
+        string lats = string.Join(',', tabela.Pontos.Select(p => p.Lat.ToString(CultureInfo.InvariantCulture)));
+        string lons = string.Join(',', tabela.Pontos.Select(p => p.Lon.ToString(CultureInfo.InvariantCulture)));
+        string modelos = string.Join(',', tabela.Leads
+            .SelectMany(l => l.Modelos)
+            .Append(tabela.Forma)
+            .Distinct());
+
+        string url = "https://api.open-meteo.com/v1/forecast"
+            + $"?latitude={lats}&longitude={lons}&hourly=precipitation&models={modelos}"
+            + "&past_days=1&forecast_days=7&timezone=GMT";
+
+        using var resposta = await httpClient.GetAsync(url);
+        resposta.EnsureSuccessStatusCode();
+        string json = await resposta.Content.ReadAsStringAsync();
+
+        var (tempos, porModelo) = ChuvaCombinada.LerRespostaOpenMeteo(json);
+        DateTime hojeBrt = DateTime.UtcNow.AddHours(-3).Date;
+        var mm = ChuvaCombinada.Combinar(tempos, porModelo, tabela, hojeBrt);
+
+        var resultado = new Dictionary<DateTime, decimal>();
+        for (int i = 0; i < tempos.Count; i++)
+        {
+            if (mm[i].HasValue)
+                resultado[DateTime.SpecifyKind(tempos[i], DateTimeKind.Utc)] = Math.Round((decimal)mm[i]!.Value, 2);
+        }
+        return resultado;
     }
 }
 
