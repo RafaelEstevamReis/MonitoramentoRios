@@ -5,7 +5,7 @@
 
 import { APP } from "./estado.js";
 import { API, API_FC, HMAX, REG, REGBY, BACIAS, LEVEL_TRUST, LEVEL_CHECK,
-         HUM_UNTRUSTED, LV_MAXAGE, LV_MINCOV } from "./config.js";
+         HUM_UNTRUSTED, LV_MAXAGE, LV_MINCOV, VENTO_LIMIAR, VENTO_HORAS, VENTO_HORIZONTE_H } from "./config.js";
 import { fmt, num, sum, tsOf, lastNonNull, nmin, nmax, hkLabel, fetchJSON,
          diaMes, horaMin } from "./util.js";
 import { ffill, despike, smoothLevel, confirmSeries, robustSlope } from "./serie.js";
@@ -316,7 +316,7 @@ function proximoEvento(horas, mm, rows, inicio){
    chuva ja caida com chuva prevista — "hoje" acumulava a chuva da manha (ja
    medida, ja no card de "chuva ate agora") e o painel dizia "previsao aponta
    36 mm hoje" as 18h, quando nao sobrava nenhuma hora de chuva no dia. */
-function agregaPorDia(horas, mm, rows, inicio){
+function agregaPorDia(horas, mm, rows, inicio, vento){
   const porDia=new Map();
   for(let k=inicio;k<horas.length;k++){
     const dia=new Date(new Date(horas[k]).getTime()-3*3600000).toISOString().slice(0,10);
@@ -324,9 +324,24 @@ function agregaPorDia(horas, mm, rows, inicio){
     const e=porDia.get(dia);
     e.mm += mm[k]||0;
     e.prob = Math.max(e.prob, rows[k].precipitacaoProb||0);
-    e.windMax = Math.max(e.windMax, rows[k].ventoRajada||0);
+    e.windMax = Math.max(e.windMax, vento[k]);
   }
   return Array.from(porDia,([date,v])=>({date, mm:v.mm, prob:v.prob, windMax:v.windMax})).slice(0,7);
+}
+/* Rajada que conta como forte: >= VENTO_LIMIAR por VENTO_HORAS horas seguidas,
+   so nas proximas VENTO_HORIZONTE_H horas. As demais horas viram 0 — assim grafico,
+   cards de dia e manchete leem o mesmo vetor e nunca discordam. */
+function rajadaForte(rajada, inicio){
+  const out=new Array(rajada.length).fill(0);
+  const fim=Math.min(rajada.length, inicio+VENTO_HORIZONTE_H);
+  let i=inicio;
+  while(i<fim){
+    if((rajada[i]||0)<VENTO_LIMIAR){ i++; continue; }
+    let j=i; while(j<fim && (rajada[j]||0)>=VENTO_LIMIAR) j++;
+    if(j-i>=VENTO_HORAS) for(let k=i;k<j;k++) out[k]=rajada[k];
+    i=j;
+  }
+  return out;
 }
 /* Horizonte de 6 dias, igual ao resto do painel de previsao: dia com o
    vento mais forte previsto. Quem decide se isso vira frase e o chamador
@@ -350,10 +365,10 @@ export async function loadForecast(){
     const horas=rows.map(r=>r.forecastUTC.endsWith("Z")?r.forecastUTC:r.forecastUTC+"Z");
     const mm=rows.map(r=>r.precipitacao||0);
     // ventoRajada (rajada), nao ventoVelocidade (sustentado) — sustentado nao distingue vendaval de dia comum.
-    const vento=rows.map(r=>r.ventoRajada||0);
     const agora=Date.now();
     const inicio=primeiraLinhaValida(horas, agora);
-    const dias=agregaPorDia(horas, mm, rows, inicio);
+    const vento=rajadaForte(rows.map(r=>r.ventoRajada||0), inicio);
+    const dias=agregaPorDia(horas, mm, rows, inicio, vento);
     /* o grafico horario leva 3 h de cauda passada: sem isso a linha do "agora"
        cai colada no eixo, ja que a serie comeca na hora corrente. */
     const cauda=Math.max(0,inicio-3);

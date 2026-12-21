@@ -88,9 +88,9 @@ function manchete(R){
   const fraseVento = (vento&&vento.windMax>=VENTO_LIMIAR)
     ? " Rajada forte prevista: ~"+fmt(vento.windMax,0)+" km/h em "+diaCurto(vento.date)+"."
     : "";
-  if(ev&&ev.mm>=15)
+  if(ev)
     return "Sem chuva agora. Previsão aponta ~"+fmt(ev.mm,0)+" mm a partir de "+diaCurto(ev.start)+", "+horaCurta(ev.start)+" (prob. "+fmt(ev.prob,0)+"%)."+fraseVento;
-  return "Sem chuva agora. Sem chuva relevante prevista."+fraseVento;
+  return "Sem chuva agora. Nenhuma chuva relevante prevista em 7 dias."+fraseVento;
 }
 /* A linha de apoio ficou com UMA informacao: onde choveu mais forte. Todo o
    resto (rio em relacao ao limite, solo, chuva medida, limite vigente) esta nos
