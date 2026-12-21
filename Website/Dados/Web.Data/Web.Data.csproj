@@ -23,6 +23,8 @@
 		<Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
 		<Content Update="appsettings.Staging.json" CopyToPublishDirectory="Never" />
 		<Content Update="appsettings.json" CopyToPublishDirectory="Never" />
+		<Content Remove="Services\calibracao-chuva.json" />
+		<EmbeddedResource Include="Services\calibracao-chuva.json" LogicalName="Web.Data.Services.calibracao-chuva.json" />
 	</ItemGroup>
 	
 </Project>

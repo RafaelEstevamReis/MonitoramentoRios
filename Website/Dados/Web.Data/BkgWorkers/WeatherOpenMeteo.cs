@@ -97,6 +97,25 @@ public class WeatherOpenMeteo(DB db, ILogger logger, OpenMeteoService openMeteoS
                     });
                 }
 
+                try
+                {
+                    var chuvaCombinada = await openMeteoService.ObterPrevisaoChuvaCombinada();
+                    int trocadas = 0;
+                    foreach (var item in lst)
+                    {
+                        if (chuvaCombinada.TryGetValue(item.ForecastUTC, out decimal mm))
+                        {
+                            item.Precipitacao = mm;
+                            trocadas++;
+                        }
+                    }
+                    logger.Information("[WeatherOpenMeteo] {region} Chuva combinada: {trocadas} horários trocados", local.Code, trocadas);
+                }
+                catch (Exception ex)
+                {
+                    logger.Warning(ex, "[WeatherOpenMeteo] {region} Falha na chuva combinada, mantendo ECMWF: {msg}", local.Code, ex.Message);
+                }
+
                 db.RegistraWeather(lst);
                 logger.Information("[WeatherOpenMeteo] {region} Registrados {qtd} horários", local.Code, lst.Count);
             }
