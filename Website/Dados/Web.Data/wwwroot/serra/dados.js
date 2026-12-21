@@ -338,7 +338,7 @@ function rajadaForte(horas, rajada, agora){
      anterior quando "agora" cai exatamente na hora cheia. */
   const inicio=horas.findIndex(h=>new Date(h).getTime()>agora-H);
   if(inicio<0) return out;
-  const limite=new Date(horas[inicio]).getTime()+VENTO_HORIZONTE_H*H;
+  const limite=agora+VENTO_HORIZONTE_H*H;
   const fim=horas.findIndex((h,k)=>k>=inicio && new Date(h).getTime()>=limite);
   const lim=fim<0?rajada.length:fim;
   const seguida=k=>new Date(horas[k]).getTime()-new Date(horas[k-1]).getTime()===H;

@@ -88,7 +88,7 @@ function manchete(R){
   const fraseVento = (vento&&vento.windMax>=VENTO_LIMIAR)
     ? " Rajada forte prevista: ~"+fmt(vento.windMax,0)+" km/h em "+diaCurto(vento.date)+"."
     : "";
-  if(!APP.FC) return "Sem chuva agora. Previsão indisponível no momento.";
+  if(!APP.FC) return "Previsão indisponível no momento.";
   if(ev)
     return "Sem chuva agora. Previsão aponta ~"+fmt(ev.mm,0)+" mm a partir de "+diaCurto(ev.start)+", "+horaCurta(ev.start)+" (prob. "+fmt(ev.prob,0)+"%)."+fraseVento;
   return "Sem chuva agora. Nenhuma chuva relevante prevista em 7 dias."+fraseVento;
