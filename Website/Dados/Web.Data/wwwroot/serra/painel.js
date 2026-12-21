@@ -88,6 +88,7 @@ function manchete(R){
   const fraseVento = (vento&&vento.windMax>=VENTO_LIMIAR)
     ? " Rajada forte prevista: ~"+fmt(vento.windMax,0)+" km/h em "+diaCurto(vento.date)+"."
     : "";
+  if(!APP.FC) return "Sem chuva agora. Previsão indisponível no momento.";
   if(ev)
     return "Sem chuva agora. Previsão aponta ~"+fmt(ev.mm,0)+" mm a partir de "+diaCurto(ev.start)+", "+horaCurta(ev.start)+" (prob. "+fmt(ev.prob,0)+"%)."+fraseVento;
   return "Sem chuva agora. Nenhuma chuva relevante prevista em 7 dias."+fraseVento;
@@ -142,6 +143,7 @@ function cardDeChuvaPrevista(){
    ocupava o lugar mais visivel da previsao para avisar que nao vai chover. */
 function cardDeProximaChuva(){
   const ev=APP.FC&&APP.FC.event;
+  if(!APP.FC) return qk("Próxima chuva","--","","previsão indisponível",false);
   if(!ev) return qk("Próxima chuva","sem","evento","nada acima de "+CHUVA_MIN+" mm em 7 dias",false);
   return qk("Próxima chuva", diaCurto(ev.start), horaCurta(ev.start), "~"+fmt(ev.mm,0)+" mm no evento", ev.mm>=40);
 }
