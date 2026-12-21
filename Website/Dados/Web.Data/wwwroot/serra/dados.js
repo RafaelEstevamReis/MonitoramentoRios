@@ -331,13 +331,16 @@ function agregaPorDia(horas, mm, rows, inicio, vento){
 /* Rajada que conta como forte: >= VENTO_LIMIAR por VENTO_HORAS horas seguidas,
    so nas proximas VENTO_HORIZONTE_H horas. As demais horas viram 0 — assim grafico,
    cards de dia e manchete leem o mesmo vetor e nunca discordam. */
-function rajadaForte(rajada, inicio){
+function rajadaForte(horas, rajada, inicio){
   const out=new Array(rajada.length).fill(0);
-  const fim=Math.min(rajada.length, inicio+VENTO_HORIZONTE_H);
+  const H=3600000, limite=new Date(horas[inicio]).getTime()+VENTO_HORIZONTE_H*H;
+  const fim=horas.findIndex((h,k)=>k>=inicio && new Date(h).getTime()>=limite);
+  const lim=fim<0?rajada.length:fim;
+  const seguida=k=>new Date(horas[k]).getTime()-new Date(horas[k-1]).getTime()===H;
   let i=inicio;
-  while(i<fim){
+  while(i<lim){
     if((rajada[i]||0)<VENTO_LIMIAR){ i++; continue; }
-    let j=i; while(j<fim && (rajada[j]||0)>=VENTO_LIMIAR) j++;
+    let j=i+1; while(j<lim && (rajada[j]||0)>=VENTO_LIMIAR && seguida(j)) j++;
     if(j-i>=VENTO_HORAS) for(let k=i;k<j;k++) out[k]=rajada[k];
     i=j;
   }
@@ -367,7 +370,7 @@ export async function loadForecast(){
     // ventoRajada (rajada), nao ventoVelocidade (sustentado) — sustentado nao distingue vendaval de dia comum.
     const agora=Date.now();
     const inicio=primeiraLinhaValida(horas, agora);
-    const vento=rajadaForte(rows.map(r=>r.ventoRajada||0), inicio);
+    const vento=rajadaForte(horas, rows.map(r=>r.ventoRajada||0), inicio);
     const dias=agregaPorDia(horas, mm, rows, inicio, vento);
     /* o grafico horario leva 3 h de cauda passada: sem isso a linha do "agora"
        cai colada no eixo, ja que a serie comeca na hora corrente. */
