@@ -5,7 +5,7 @@
 
 import { APP } from "./estado.js";
 import { API, API_FC, HMAX, REG, REGBY, BACIAS, LEVEL_TRUST, LEVEL_CHECK,
-         HUM_UNTRUSTED, LV_MAXAGE, LV_MINCOV } from "./config.js";
+         HUM_UNTRUSTED, LV_MAXAGE, LV_MINCOV, VENTO_LIMIAR, VENTO_HORAS, VENTO_HORIZONTE_H } from "./config.js";
 import { fmt, num, sum, tsOf, lastNonNull, nmin, nmax, hkLabel, fetchJSON,
          diaMes, horaMin } from "./util.js";
 import { ffill, despike, smoothLevel, confirmSeries, robustSlope } from "./serie.js";
@@ -284,8 +284,10 @@ function primeiraLinhaValida(horas, agora){
 }
 /* Proxima chuva significativa: cada candidato comeca na primeira hora molhada e
    segue somando ate dar EVENTO_PAUSA_H horas secas seguidas; candidato que nao
-   alcanca EVENTO_MIN e descartado e a busca continua na hora seguinte a ele. */
-function proximoEvento(horas, mm, inicio){
+   alcanca EVENTO_MIN e descartado e a busca continua na hora seguinte a ele.
+   prob e o maior precipitacaoProb dentro da janela do evento — mesma fonte
+   que o manchete usa, pra manchete e card nunca apontarem dia diferente. */
+function proximoEvento(horas, mm, rows, inicio){
   let i=inicio;
   while(i<horas.length){
     while(i<horas.length && (mm[i]||0)<PREVISAO_MIN) i++;
@@ -296,7 +298,11 @@ function proximoEvento(horas, mm, inicio){
       if(p>=PREVISAO_MIN){ total+=p; fim=j; seco=0; }
       else { seco++; if(seco>=EVENTO_PAUSA_H) break; }
     }
-    if(total>=EVENTO_MIN) return {start:horas[i], end:horas[fim], mm:total};
+    if(total>=EVENTO_MIN){
+      let prob=0;
+      for(let k=i;k<=fim;k++) prob=Math.max(prob, rows[k].precipitacaoProb||0);
+      return {start:horas[i], end:horas[fim], mm:total, prob};
+    }
     i=fim+1;
   }
   return null;
@@ -310,7 +316,7 @@ function proximoEvento(horas, mm, inicio){
    chuva ja caida com chuva prevista — "hoje" acumulava a chuva da manha (ja
    medida, ja no card de "chuva ate agora") e o painel dizia "previsao aponta
    36 mm hoje" as 18h, quando nao sobrava nenhuma hora de chuva no dia. */
-function agregaPorDia(horas, mm, rows, inicio){
+function agregaPorDia(horas, mm, rows, inicio, vento){
   const porDia=new Map();
   for(let k=inicio;k<horas.length;k++){
     const dia=new Date(new Date(horas[k]).getTime()-3*3600000).toISOString().slice(0,10);
@@ -318,18 +324,36 @@ function agregaPorDia(horas, mm, rows, inicio){
     const e=porDia.get(dia);
     e.mm += mm[k]||0;
     e.prob = Math.max(e.prob, rows[k].precipitacaoProb||0);
-    e.windMax = Math.max(e.windMax, rows[k].ventoRajada||0);
+    e.windMax = Math.max(e.windMax, vento[k]);
   }
   return Array.from(porDia,([date,v])=>({date, mm:v.mm, prob:v.prob, windMax:v.windMax})).slice(0,7);
 }
-function diaDePico(dias){
-  let pico=null;
-  dias.slice(0,6).forEach(d=>{ if(!pico||d.mm>pico.mm) pico=d; });
-  return pico;
+/* Rajada que conta como forte: >= VENTO_LIMIAR por VENTO_HORAS horas seguidas,
+   so nas proximas VENTO_HORIZONTE_H horas. As demais horas viram 0 — assim grafico,
+   cards de dia e manchete leem o mesmo vetor e nunca discordam. */
+function rajadaForte(horas, rajada, agora){
+  const out=new Array(rajada.length).fill(0);
+  const H=3600000;
+  /* a linha da hora H vale para [H, H+1h): hora ja encerrada nao entra, nem a
+     anterior quando "agora" cai exatamente na hora cheia. */
+  const inicio=horas.findIndex(h=>new Date(h).getTime()>agora-H);
+  if(inicio<0) return out;
+  const limite=agora+VENTO_HORIZONTE_H*H;
+  const fim=horas.findIndex((h,k)=>k>=inicio && new Date(h).getTime()>=limite);
+  const lim=fim<0?rajada.length:fim;
+  const seguida=k=>new Date(horas[k]).getTime()-new Date(horas[k-1]).getTime()===H;
+  let i=inicio;
+  while(i<lim){
+    if((rajada[i]||0)<VENTO_LIMIAR){ i++; continue; }
+    let j=i+1; while(j<lim && (rajada[j]||0)>=VENTO_LIMIAR && seguida(j)) j++;
+    if(j-i>=VENTO_HORAS) for(let k=i;k<j;k++) out[k]=rajada[k];
+    i=j;
+  }
+  return out;
 }
-/* Mesmo horizonte do pico de chuva (6 dias): dia com o vento mais forte
-   previsto. Quem decide se isso vira frase e o chamador (compara com
-   VENTO_LIMIAR) — aqui e so o dado. */
+/* Horizonte de 6 dias, igual ao resto do painel de previsao: dia com o
+   vento mais forte previsto. Quem decide se isso vira frase e o chamador
+   (compara com VENTO_LIMIAR) — aqui e so o dado. */
 function diaDeVento(dias){
   let d=null;
   dias.slice(0,6).forEach(x=>{ if(!d||x.windMax>d.windMax) d=x; });
@@ -349,15 +373,15 @@ export async function loadForecast(){
     const horas=rows.map(r=>r.forecastUTC.endsWith("Z")?r.forecastUTC:r.forecastUTC+"Z");
     const mm=rows.map(r=>r.precipitacao||0);
     // ventoRajada (rajada), nao ventoVelocidade (sustentado) — sustentado nao distingue vendaval de dia comum.
-    const vento=rows.map(r=>r.ventoRajada||0);
     const agora=Date.now();
     const inicio=primeiraLinhaValida(horas, agora);
-    const dias=agregaPorDia(horas, mm, rows, inicio);
+    const vento=rajadaForte(horas, rows.map(r=>r.ventoRajada||0), agora);
+    const dias=agregaPorDia(horas, mm, rows, inicio, vento);
     /* o grafico horario leva 3 h de cauda passada: sem isso a linha do "agora"
        cai colada no eixo, ja que a serie comeca na hora corrente. */
     const cauda=Math.max(0,inicio-3);
     APP.FC={
-      event: proximoEvento(horas, mm, inicio),
+      event: proximoEvento(horas, mm, rows, inicio),
       /* 12 h e a janela FIXA dos cards: medida e prevista na mesma duracao, para
          dar numero comparavel de um dia para o outro. next24 e next72 ficam para
          o motor de risco, que e calibrado em outras duracoes. */
@@ -365,7 +389,6 @@ export async function loadForecast(){
       next24: sum(mm.slice(inicio, inicio+24)),
       next72: sum(mm.slice(inicio, inicio+72)),
       days: dias,
-      peakDay: diaDePico(dias),
       windDay: diaDeVento(dias),
       nowMm: chuvaAgora(horas, mm, inicio, agora),
       hourly: { t:horas.slice(cauda, inicio+48), p:mm.slice(cauda, inicio+48), v:vento.slice(cauda, inicio+48) }
